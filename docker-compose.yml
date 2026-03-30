@@ -1,0 +1,72 @@
+version: '3.9'
+
+services:
+  # ── Application ──────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      target: production
+    container_name: airbnb_api
+    restart: unless-stopped
+    ports:
+      - '${PORT:-5000}:5000'
+    env_file:
+      - .env
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017/airbnb_db
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - uploads_data:/app/uploads
+      - logs_data:/app/logs
+    networks:
+      - airbnb_network
+
+  # ── MongoDB ──────────────────────────────────────────────────────────────────
+  mongo:
+    image: mongo:7.0
+    container_name: airbnb_mongo
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    environment:
+      - MONGO_INITDB_DATABASE=airbnb_db
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--eval', 'db.adminCommand("ping")']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - airbnb_network
+
+  # ── Mongo Express (dev UI) ────────────────────────────────────────────────────
+  mongo-express:
+    image: mongo-express:latest
+    container_name: airbnb_mongo_ui
+    restart: unless-stopped
+    ports:
+      - '8081:8081'
+    environment:
+      - ME_CONFIG_MONGODB_SERVER=mongo
+      - ME_CONFIG_BASICAUTH_USERNAME=admin
+      - ME_CONFIG_BASICAUTH_PASSWORD=admin123
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - airbnb_network
+    profiles:
+      - dev   # only starts with: docker compose --profile dev up
+
+volumes:
+  mongo_data:
+  uploads_data:
+  logs_data:
+
+networks:
+  airbnb_network:
+    driver: bridge
